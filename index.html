@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Screw Attention: Rigid-Body Algebra Inside a Transformer</title>
+<meta name="claude:search" content="Project page of the robotics paper Screw Attention: Rigid-Body Algebra Inside a Transformer. Shows videos of a real Franka arm and of ManiSkill simulation with four networks side by side, the architecture figure, bar charts of the results with their tables, links to the arXiv paper and a BibTeX entry.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A transformer for robot manipulation that is given the geometry the robot model already knows, and learns only the rest.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&family=Hanken+Grotesk:ital,wght@0,400..700;1,400..700&display=swap">
+<style>
+/* Layout: full-width bands in the colours of the test bench: black curtain, white,
+   black curtain, white. Orange = given and blue = learned are the paper's colour code and are used for nothing else. */
+:root {
+  color-scheme: light;
+  --curtain: #0e0f10;
+  --beech: #e2c08f;
+  --paper: #ffffff;
+  --ink: #111816;
+  --soft: #51605c;
+  --rule: #cdd6d3;
+  --learned: #1b659c;
+  --learned-tint: #d9e8f4;
+  --given: #984900;
+  --given-tint: #ffe0bf;
+  --display: "Anybody", "Arial Narrow", Arial, sans-serif;
+  --body: "Hanken Grotesk", "Segoe UI", Arial, sans-serif;
+  /* Five sizes, the same in every section: caption, text, sub-heading, first paragraph, heading */
+  --caption: 0.9rem; --text: 1.0625rem; --sub: 1.1875rem; --first: clamp(1.1875rem, 1.6vw, 1.3125rem); --head: clamp(1.5rem, 2.4vw, 2rem);
+  --measure: 46rem;
+  --gutter: clamp(18px, 4vw, 60px);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 var(--text)/1.5 var(--body); }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+h2 { font-size: var(--head); font-weight: 600; font-stretch: 100%; line-height: 1.15; letter-spacing: -0.005em; }
+h3 { font-family: var(--body); font-size: var(--sub); font-weight: 700; line-height: 1.25; }
+h3 + p { margin-top: -18px; }
+h3.next { margin-top: 20px; }
+p { margin: 0; }
+a { color: var(--learned); text-underline-offset: 0.16em; }
+img { max-width: 100%; height: auto; display: block; }
+figure { margin: 0; display: grid; gap: 10px; min-width: 0; align-content: start; }
+figcaption, .note { font-size: var(--caption); color: var(--soft); line-height: 1.45; }
+#arms .note b { color: var(--ink); }
+video { display: block; width: 100%; height: auto; background: var(--curtain); }
+:focus-visible { outline: 3px solid #4aa3e0; outline-offset: 3px; }
+.given, .learned { font-weight: 650; padding: 0 0.2em; }
+.given { color: var(--given); background: var(--given-tint); }
+.learned { color: var(--learned); background: var(--learned-tint); }
+
+.band { padding: clamp(48px, 7vw, 100px) var(--gutter); }
+.band.joined { padding-top: 0; }
+.in { max-width: 1240px; margin: 0 auto; display: grid; gap: 28px; }
+.in > * { min-width: 0; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px clamp(24px, 4vw, 56px); }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px clamp(24px, 4vw, 56px); }
+.three p { margin-top: 8px; }
+.lead { font-size: var(--first); line-height: 1.45; }
+.dark { background: var(--curtain); color: #f2f4f3; }
+.dark figcaption, .dark .note { color: #aab3b0; }
+.dark a { color: #fff; }
+
+/* Opening: the title and the size of the network side by side, then a wall of real runs across the page. */
+.opening { padding: clamp(22px, 2.6vw, 44px) var(--gutter) clamp(18px, 2vw, 32px); display: grid; grid-template-columns: minmax(0, 42fr) minmax(0, 58fr); gap: clamp(28px, 5vw, 90px); align-items: start; }
+h1 { container-type: inline-size; }
+h1 span { display: block; white-space: nowrap; line-height: 0.92; font-weight: 850; letter-spacing: -0.02em; }
+h1 .l1 { font-size: 18cqw; font-stretch: 150%; animation: w1 1.3s cubic-bezier(.2,.8,.2,1) both; }
+h1 .l2 { font-size: 23.4cqw; font-stretch: 80%; animation: w2 1.3s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes w1 { from { font-stretch: 60%; } }
+@keyframes w2 { from { font-stretch: 50%; } }
+h1 small { display: block; font-size: var(--first); font-weight: 500; font-stretch: 100%; line-height: 1.2; margin-top: 18px; }
+.hook { max-width: none; margin-top: 0.5vw; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(16px, 2vw, 34px); align-items: center; font-size: var(--head); line-height: 1.2; font-weight: 500; }
+.hook .big { font: 850 clamp(5rem, 17vw, 22rem)/0.8 var(--display); font-stretch: 70%; letter-spacing: -0.03em; color: var(--beech); }
+.nb { white-space: nowrap; }
+.hook span b { display: block; font-family: var(--display); font-weight: 750; color: var(--beech); }
+#hero-video { width: 100%; aspect-ratio: 3 / 1; }
+#peg-grid { aspect-ratio: 15 / 4; }
+video.duo { aspect-ratio: 481 / 135; }
+.hero-wrap { position: relative; }
+.speed { position: absolute; top: 12px; right: 14px; z-index: 1; padding: 4px 13px; background: rgba(14, 16, 15, 0.8); color: #f2f4f3; font: 700 1.4rem/1.25 var(--body); }
+.under { padding: 14px var(--gutter) 40px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
+.under > div { display: grid; gap: 4px; flex: 1 1 30rem; }
+.id { display: grid; gap: 20px; align-content: start; min-width: 0; }
+.author { display: grid; gap: 2px; }
+.author b { font-size: var(--sub); font-weight: 700; }
+.author span { color: #aab3b0; }
+.hook { align-self: center; }
+.links { display: flex; flex-wrap: wrap; gap: 10px; font-weight: 600; }
+.links > * { padding: 11px 18px; border: 2px solid #f2f4f3; text-decoration: none; color: #f2f4f3; }
+.links a:first-child { background: #f2f4f3; color: var(--curtain); }
+.links a:hover { background: var(--beech); border-color: var(--beech); color: var(--curtain); }
+.links span { border: 2px dashed #79827f; color: #b9c1be; font-weight: 500; }
+
+button { font: 600 var(--text) var(--body); color: inherit; background: transparent; border: 2px solid currentColor; padding: 9px 16px; cursor: pointer; justify-self: start; }
+button:hover { background: var(--beech); color: var(--curtain); border-color: var(--beech); }
+
+
+/* Ten runs, one cube each */
+.runs { display: grid; gap: 18px; align-content: start; }
+.stack { display: grid; gap: 28px; align-content: start; }
+.run { display: grid; gap: 7px; }
+.run .head { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; max-width: 420px; }
+.run b { font-family: var(--display); font-stretch: 112%; font-weight: 750; font-size: var(--sub); white-space: nowrap; }
+.cubes { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 5px; max-width: 420px; }
+.cubes i { aspect-ratio: 1; border: 2px solid #6f7875; }
+.cubes i.ok { border-color: var(--beech); background: var(--beech); }
+
+/* The velocity recursion: the arm, and the two equations */
+.recursion { align-items: center; }
+#arm { display: block; width: 100%; aspect-ratio: 1 / 0.86; touch-action: pan-y; cursor: grab; }
+.eqs { display: grid; gap: 14px; container-type: inline-size; }
+.eqs h3 + p { margin-top: -6px; }
+.eqs h3:not(:first-child) { margin-top: 14px; }
+math { font-size: clamp(1.05rem, 5.4cqw, 1.45rem); text-align: left; overflow-x: auto; overflow-y: hidden; padding: 6px 0; }
+.mg { background: var(--given-tint); color: var(--given); padding: 0.12em 0.14em; }
+.ml { background: var(--learned-tint); color: var(--learned); padding: 0.12em 0.14em; }
+
+/* The four arms, at the same scale */
+.arms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px clamp(12px, 3vw, 40px); }
+.arms video { background: var(--paper); }
+.arms figcaption { display: grid; justify-items: center; text-align: center; }
+.arms b { color: var(--ink); font-size: var(--sub); }
+.arms strong { font-family: var(--display); font-stretch: 112%; font-weight: 750; font-size: var(--head); line-height: 1.3; color: var(--ink); }
+.note.after { margin-top: 14px; }
+
+/* The idea (teaser) and the architecture, one at a time */
+.views { margin-bottom: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+.view-idea { display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: center; }
+.view-idea dl { margin: 0; display: grid; gap: 18px; }
+.view-idea dt { font-weight: 650; }
+.view-idea dd { margin: 4px 0 0; }
+.view-layer, #idea:has(#view-layer:checked) .view-idea { display: none; }
+#idea:has(#view-layer:checked) .view-layer { display: grid; gap: 28px; }
+.view-layer > * { min-width: 0; }
+.view-layer h2 { margin-top: clamp(28px, 5vw, 64px); }
+
+/* The rows of a table, explained; references */
+.defs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px clamp(16px, 3vw, 40px); margin: 40px 0 0; }
+.defs dt { font-weight: 650; }
+.defs dd { margin: 4px 0 0; }
+.ref { color: inherit; text-decoration: none; font-weight: 400; font-size: 0.85em; }
+.ref:hover, .ref:focus-visible { text-decoration: underline; }
+.refs li::marker { content: "[" counter(list-item) "]  "; }
+.refs { margin: 0; padding-left: 1.9em; display: grid; gap: 8px; }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums lining-nums; }
+th, td { padding: 9px 12px; text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+thead th { font-weight: 600; font-size: var(--caption); color: var(--soft); border-bottom: 2px solid var(--ink); }
+thead tr.top th { border-bottom: 0; text-align: center; padding-bottom: 0; }
+thead tr.top th[colspan] { border-bottom: 1px solid var(--rule); padding-bottom: 5px; }
+tbody tr + tr td { border-top: 1px solid var(--rule); }
+tbody tr.group td { color: var(--soft); padding-top: 18px; font-size: var(--caption); }
+tbody tr.ours td { background: var(--ink); color: #fff; font-weight: 700; border-top-color: var(--ink); }
+.sd { color: var(--soft); font-size: 0.85em; }
+tbody tr.ours .sd { color: #b9c4c0; font-weight: 400; }
+
+.dark thead th { color: #aab3b0; border-color: #f2f4f3; }
+.dark tbody tr + tr td { border-top-color: #3a403e; }
+.dark .sd { color: #aab3b0; }
+.dark tbody tr.ours td { background: var(--beech); color: var(--curtain); border-top-color: var(--beech); }
+.dark tbody tr.ours .sd { color: #5a4526; }
+
+/* Charts: one bar per result on a scale from 0 to 100%. Screw Attention is in ink (beech on black), every other network in grey.
+   The line across the end of a bar is the standard deviation over seeds. The table of each chart is under it, closed. */
+.chart { --bar: #9aa5a1; --ours: var(--ink); --track: #eef1f0; --whisker: var(--ink); --surface: var(--paper);
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; align-content: start; }
+.dark .chart { --bar: #6f7875; --ours: var(--beech); --track: #1d2020; --whisker: #f2f4f3; --surface: var(--curtain); }
+.chart li { display: grid; grid-template-columns: minmax(0, var(--name, 17rem)) minmax(0, 1fr) 4.9rem; gap: 2px 14px; align-items: center; }
+.chart .name { line-height: 1.25; }
+.chart .ours .name { font-weight: 700; }
+.chart .group, .chart .net { display: block; }
+.chart .group { font-size: var(--caption); color: var(--soft); margin-top: 12px; }
+.chart .group:first-child, .chart .net:first-child { margin-top: 0; }
+.dark .chart .group { color: #aab3b0; }
+.chart .net { font-weight: 650; margin-top: 12px; }
+.chart .net.ours { font-weight: 750; }
+.chart .sub .name { font-size: var(--caption); color: var(--soft); font-weight: 400; }
+.dark .chart .sub .name { color: #aab3b0; }
+.track { position: relative; height: 16px; background: var(--track); }
+.track i { position: absolute; inset: 0 auto 0 0; width: calc(var(--v) * 1%); background: var(--bar); border-radius: 0 4px 4px 0; transition: width .5s cubic-bezier(.2,.8,.2,1); }
+.ours .track i { background: var(--ours); }
+.track u { position: absolute; top: 50%; left: calc(var(--lo) * 1%); width: calc((var(--hi) - var(--lo)) * 1%); height: 2px; margin-top: -1px; background: var(--whisker); outline: 1px solid var(--surface); transition: left .5s, width .5s; }
+.chart .val { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.chart .ours .val { font-weight: 750; }
+.chart.tight li { grid-template-columns: minmax(0, 1fr) 4.9rem; }
+.chart.tight .name { grid-column: 1 / -1; font-size: var(--caption); }
+.chart.sub8 { --name: 8.5rem; }
+.plots { display: grid; gap: 14px; align-content: start; }
+.numbers summary { cursor: pointer; font-weight: 600; width: fit-content; padding: 4px 0; text-decoration: underline; text-underline-offset: 0.16em; }
+.numbers[open] summary { margin-bottom: 12px; }
+.numbers summary:hover { color: var(--learned); }
+.dark .numbers summary:hover { color: var(--beech); }
+
+fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; min-width: 0; }
+legend { float: left; font-size: var(--caption); color: var(--soft); padding: 0; margin-right: 12px; }
+.pick { display: flex; flex-wrap: wrap; gap: 14px 40px; }
+.pick label { position: relative; margin-right: -2px; }
+.pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.pick span { display: block; font-weight: 600; padding: 9px 16px; border: 2px solid var(--ink); background: #fff; }
+.pick label:hover span { background: var(--beech); }
+.pick input:checked + span { background: var(--ink); color: #fff; }
+.pick input:focus-visible + span { outline: 3px solid #4aa3e0; outline-offset: 2px; position: relative; }
+
+pre { margin: 0; border: 2px solid #3a403e; padding: 18px; overflow-x: auto; font: var(--caption)/1.5 ui-monospace, Consolas, monospace; }
+
+@media (max-width: 860px) {
+  .two, .three { grid-template-columns: minmax(0, 1fr); }
+  .view-idea { grid-template-columns: minmax(0, 1fr); }
+  .defs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .arms { grid-template-columns: minmax(0, 1fr); }
+  .opening { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+  .hook .big { font-size: 30vw; }
+  #hero-video { aspect-ratio: 3 / 2; }
+  #peg-grid { aspect-ratio: 3 / 5; }
+  video.duo { aspect-ratio: 240 / 271; }
+}
+/* Phones: narrower tables (the SD under its value, names on two lines); a shadow shows that a table or the figure continues. */
+@media (max-width: 700px) {
+  th, td { padding: 7px 5px; }
+  th:first-child, td:first-child { white-space: normal; min-width: 5.6rem; }
+  tbody tr.group td { white-space: normal; }
+  thead th { white-space: normal; font-size: 0.8rem; vertical-align: bottom; }
+  tbody td { font-size: 1rem; vertical-align: top; line-height: 1.25; }
+  .sd { display: block; }
+  .chart .sd { display: inline; }
+  .chart li:not(.sub) { grid-template-columns: minmax(0, 1fr) 4.9rem; }
+  .chart li:not(.sub) .name { grid-column: 1 / -1; }
+  .chart .sub { grid-template-columns: 6.4rem minmax(0, 1fr) 4.4rem; gap: 2px 10px; }
+  .scroll { background: linear-gradient(90deg, #fff 30%, transparent) 0 0 / 40px 100% no-repeat local, linear-gradient(-90deg, #fff 30%, transparent) 100% 0 / 40px 100% no-repeat local,
+    linear-gradient(90deg, rgba(17,24,22,.28), transparent) 0 0 / 14px 100% no-repeat scroll, linear-gradient(-90deg, rgba(17,24,22,.28), transparent) 100% 0 / 14px 100% no-repeat scroll; }
+  .scroll img { mix-blend-mode: multiply; }
+  .dark .scroll { background: none; }
+}
+@media (max-width: 430px) { th, td { padding: 7px 3px; } th:first-child, td:first-child { min-width: 4.6rem; } tbody td { font-size: 0.95rem; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } h1 .l1, h1 .l2 { animation: none; } }
+</style>
+</head>
+<body>
+
+<header class="dark">
+  <div class="opening">
+    <div class="id">
+      <h1 aria-label="Screw Attention: Rigid-Body Algebra Inside a Transformer"><span class="l1">Screw</span><span class="l2">Attention</span><small>Rigid-Body Algebra Inside a Transformer</small></h1>
+      <p class="author"><b>Aly Magassouba</b><span>School of Computer Science, University of Nottingham</span></p>
+      <div class="links">
+        <a href="https://arxiv.org/abs/2610.00904">Paper (arXiv)</a>
+        <span>Code: released soon</span>
+        <a href="#cite">Cite</a>
+      </div>
+    </div>
+    <p class="hook"><b class="big">20K</b><span><b>parameters.</b> <span class="nb">Zero-shot</span> from simulation to a real arm. <span class="nb">8.5 ms</span> inference time on one laptop CPU thread.</span></p>
+  </div>
+  <!-- The main video. To change it, replace the two sources, the poster, the aria-label and the caption below. -->
+  <div class="hero-wrap"><span class="speed" title="Real speed">&times;1</span><video id="hero-video" poster="media/wall.jpg" muted loop playsinline preload="auto" aria-label="Eight real runs side by side: a Franka Research 3 arm inserts a peg into a hole, stacks a wooden cube on another, or pushes a cube onto a red disc, and succeeds in all eight."><source src="media/wall_phone.mp4" media="(max-width: 860px)" type="video/mp4"><source src="media/wall.mp4" type="video/mp4"></video></div>
+  <div class="under">
+    <div>
+      <p class="note" id="hero-caption">Zero-shot sim-to-real transfer on a Franka Research 3, at real speed. Screw Attention policies with 20K parameters, trained exclusively on ManiSkill demonstrations, execute PegInsertionSide, StackCube and PushCube using poses estimated from a single RGB camera, without adaptation or real-world training. Screw Attention completes all 40 trials, including PegInsertionSide with its 3 mm insertion clearance.</p>
+      <p class="note">Screw Attention runs on a laptop CPU (one thread of an AMD Ryzen 5 PRO 6650U) with an inference time of 8.5 ms. Each inference gives the next 0.4 s of motion.</p>
+    </div>
+    <button type="button" id="hero-toggle">Pause video</button>
+  </div>
+</header>
+
+<main>
+
+<section class="band" id="idea"><div class="in">
+  <h2>Rigid-body geometry inside attention</h2>
+  <p class="lead">Screw Attention treats each body in the system, whether a robot link or an object in the scene, as a token with a pose. Body tokens exchange screws, the quantities that describe rigid-body motion, transported through known spatial transforms. As a result, learned operators determine only how the messages contribute to the task.</p>
+  <div class="pick views">
+    <fieldset id="view"><legend class="sr">View</legend>
+      <label><input type="radio" name="view" id="view-idea" checked><span>The idea</span></label>
+      <label><input type="radio" name="view" id="view-layer"><span>The architecture</span></label>
+    </fieldset>
+  </div>
+  <div class="view-idea">
+    <figure><img src="figs/teaser.png" width="1800" height="1368" alt="Top left, a real Franka arm above a cube, with a joint screw S drawn as an axis on one link and a relative pose X drawn from that link to the hand. Top right, two charts: Screw Attention keeps its success with new link frames and on the iiwa 14, Gen3 and UR5e, and reaches 78% on ManiSkill with 20K parameters against 61% for the Rodrigues Network with 17M. Below, the base, links, hand and cube as six tokens, connected by attention."></figure>
+    <dl>
+      <div><dt>Tokens</dt><dd>Each body of the robot and each object in the scene is represented by a token.</dd></div>
+      <div><dt><span class="given">Joint screw <b>S</b></span></dt><dd>It encodes the joint type and axis, and is supplied by the robot model.</dd></div>
+      <div><dt><span class="given">Transform <b>X</b></span></dt><dd>The relative transform between two bodies. For the robot, it is computed from the joint positions by forward kinematics. For an object in the scene, it is computed from its pose.</dd></div>
+      <div><dt><span class="learned">Attention</span></dt><dd>Known spatial transforms and joint screws govern how body tokens exchange information, while attention is learned.</dd></div>
+      <div><dt>BoT</dt><dd>The Body Transformer, a baseline. The results are detailed below.</dd></div>
+    </dl>
+  </div>
+  <div class="view-layer">
+  <figure>
+    <div class="scroll"><img src="figs/layer.png" width="2820" height="1099" style="min-width:760px" alt="The Screw Attention layer: tokens carry scalars and screws, messages pass through the transform between two frames, attention weights are learned, and a readout gives the robot's motion, force or twist."></div>
+    <figcaption>Orange: supplied by the robot model and the object poses. Blue: learned.</figcaption>
+  </figure>
+
+  <h2>A single layer can reproduce the velocity recursion of a kinematic chain</h2>
+  <p class="lead">A single Screw Attention layer can reproduce the velocity recursion of a kinematic chain, which describes how joint motions combine to determine the velocity of each link. The update of the geometric channels has exactly the same structure as this recursion.</p>
+  <div class="two recursion">
+    <figure>
+      <canvas id="arm" role="img" aria-label="A Panda arm. Its seven joints turn one after the other. Each one moves the links after it, and an orange arrow shows the motion it gives the hand. Placed head to tail, the arrows add up to the black arrow, the motion of the hand when all the joints turn together."></canvas>
+      <figcaption>The joints turn one at a time. The <span class="given">orange arrow</span> is the motion that the turning joint gives to the hand. At the end, all the joints turn together and the hand moves along the sum of the arrows (black). Only translation is drawn; a screw carries the rotation as well. Drag to turn the view.</figcaption>
+      <button type="button" id="arm-toggle">Pause</button>
+    </figure>
+    <div class="eqs">
+      <h3>The velocity recursion</h3>
+      <p>The spatial velocity of body <i>i</i> sums one term for each joint <i>j</i> of body <i>i</i> and its ancestors, the orange arrow when body <i>i</i> is the hand:</p>
+      <math display="block"><msub><mi>𝐦</mi><mi>i</mi></msub><mo>=</mo><munder><mo>&#x2211;</mo><mrow><mi>j</mi><mo>&#x2208;</mo><mi>&#x1D49C;</mi><mo stretchy="false">(</mo><mi>i</mi><mo stretchy="false">)</mo></mrow></munder><mrow class="mg"><msub><mi>𝐗</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow><mspace width="0.2em"/><mrow class="mg"><msub><mi>𝐒</mi><mi>j</mi></msub></mrow><msub><mover><mi>q</mi><mo>&#x02D9;</mo></mover><mi>j</mi></msub></math>
+      <h3>The update of the geometric channels</h3>
+      <p>Messages carry the joint motions, and the spatial transforms perform the required changes of frame:</p>
+      <math display="block"><msub><mi>𝐠</mi><mi>i</mi></msub><mo>&#x2190;</mo><msub><mi>𝐠</mi><mi>i</mi></msub><mo>+</mo><mrow class="ml"><mi>&#x1D6C4;</mi></mrow><mo stretchy="false">(</mo><msub><mi>𝐬</mi><mi>i</mi></msub><mo stretchy="false">)</mo><mo>&#x2299;</mo><mrow class="ml"><msub><mi>𝐖</mi><mrow><mi>g</mi><mi>o</mi></mrow></msub></mrow><munder><mo>&#x2211;</mo><mi>j</mi></munder><mrow class="ml"><msub><mi>&#x03B1;</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow><mspace width="0.2em"/><mrow class="mg"><msub><mi>𝐗</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub></mrow><mspace width="0.2em"/><mrow class="ml"><msub><mi>𝐖</mi><mrow><mi>g</mi></mrow></msub></mrow><mspace width="0.1em"/><msub><mi>𝐠</mi><mi>j</mi></msub></math>
+      <p>The spatial transform <span class="given"><b>X</b><sub><i>ij</i></sub></span> and the joint screw <span class="given"><b>S</b><sub><i>j</i></sub></span> are supplied by the robot model. The terms in <span class="learned">blue</span> are learned.</p>
+    </div>
+  </div>
+  </div>
+</div></section>
+
+<section class="band dark" id="real"><div class="in">
+  <h2>Zero-shot sim-to-real transfer</h2>
+  <p class="lead">The same policies trained on ManiSkill demonstrations run zero-shot on a real Franka Research 3. Object poses are estimated from a single calibrated RGB camera by fitting known object geometries to their segmented images. No fiducial markers or external motion-capture system is required. The networks are trained only on the benchmark&rsquo;s simulated demonstrations, without reinforcement learning, domain randomisation or real data.</p>
+  <figure>
+    <video id="peg-grid" poster="media/peg_grid.jpg" data-phone-poster="media/peg_grid_phone.jpg" muted playsinline controls preload="none" aria-label="Ten real runs side by side, started together. In each, a Franka Research 3 arm picks up a peg lying on the table, carries it to a box and inserts it into the hole. The peg and the box are at different places in each run, and the peg goes in in all ten."><source src="media/peg_grid_phone.mp4" media="(max-width: 860px)" type="video/mp4"><source src="media/peg_grid.mp4" type="video/mp4"></video>
+    <figcaption class="wide"><b>Screw Attention</b> on the ten object layouts of PegInsertionSide, at real speed and started together. The peg and the box are placed independently in each layout. Screw Attention completes all 10 trials, despite the 3 mm insertion clearance.</figcaption>
+  </figure>
+  <p class="lead">Both Screw Attention and the geometric ablation are evaluated on the same ten object layouts per task. The ablation, without geometry, removes the screw-valued channels from message passing, while the same geometric quantities remain available as ordinary input features. Removing the geometric channels reduces success to 4/10, 6/10 and 2/10 on StackCube, PushCube and PegInsertionSide.</p>
+  <figure>
+    <video class="duo" poster="media/peg_pair.jpg" data-phone-poster="media/peg_pair_phone.jpg" muted playsinline controls preload="none" aria-label="Two real runs side by side on the same layout of the peg and the box. On the half marked Screw Attention, the arm inserts the peg into the hole. On the half marked Without geometry, the peg misses the hole and the arm pushes the box back."><source src="media/peg_pair_phone.mp4" media="(max-width: 860px)" type="video/mp4"><source src="media/peg_pair.mp4" type="video/mp4"></video>
+    <figcaption class="wide">PegInsertionSide, the same object layout for Screw Attention and the geometric ablation, at real speed. <b>Screw Attention</b> inserts the peg. <b>Without geometry</b>, the peg misses the hole, and the arm pushes the box back.</figcaption>
+  </figure>
+  <figure>
+    <video class="duo" poster="media/stack_pair.jpg" data-phone-poster="media/stack_pair_phone.jpg" muted playsinline controls preload="none" aria-label="Two real runs side by side on the same layout of the two cubes. On the half marked Screw Attention, the arm stacks one cube on the other. On the half marked Without geometry, the cube is placed and then knocked off by the gripper."><source src="media/stack_pair_phone.mp4" media="(max-width: 860px)" type="video/mp4"><source src="media/stack_pair.mp4" type="video/mp4"></video>
+    <figcaption class="wide">StackCube, the same object layout for Screw Attention and the geometric ablation, at real speed. <b>Screw Attention</b> stacks the cube. <b>Without geometry</b>, the cube is placed, and the gripper knocks it off as the arm retreats.</figcaption>
+  </figure>
+  <div class="two">
+    <div class="runs">
+      <p class="note">Each square is one of ten trials.</p>
+      <h3>StackCube</h3>
+      <div class="run" data-ok="10"><div class="head"><span>Screw Attention</span><b>10/10</b></div></div>
+      <div class="run" data-ok="10"><div class="head"><span>Screw Attention, hand rotated by 90°</span><b>10/10</b></div></div>
+      <div class="run" data-ok="4"><div class="head"><span>Without geometry</span><b>4/10</b></div></div>
+      <h3 style="margin-top:12px">PushCube</h3>
+      <div class="run" data-ok="10"><div class="head"><span>Screw Attention</span><b>10/10</b></div></div>
+      <div class="run" data-ok="6"><div class="head"><span>Without geometry</span><b>6/10</b></div></div>
+      <h3 style="margin-top:12px">PegInsertionSide</h3>
+      <div class="run" data-ok="10"><div class="head"><span>Screw Attention</span><b>10/10</b></div></div>
+      <div class="run" data-ok="2"><div class="head"><span>Without geometry</span><b>2/10</b></div></div>
+    </div>
+    <div class="stack">
+      <figure>
+        <video src="media/real_push.mp4" poster="media/real_push.jpg" muted playsinline controls preload="none"></video>
+        <figcaption><b>Screw Attention</b>, PushCube: the cube is pushed to within 10 cm of the goal (red disc).</figcaption>
+      </figure>
+      <figure>
+        <video src="media/real_peg.mp4" poster="media/real_peg.jpg" muted playsinline controls preload="none"></video>
+        <figcaption><b>Screw Attention</b>, PegInsertionSide, with its 3 mm insertion clearance: the arm adjusts the peg at the hole until it goes in.</figcaption>
+      </figure>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="equivariance"><div class="in">
+  <h2>Frame equivariance: independence from link-frame conventions</h2>
+    <p class="lead">The coordinate frame attached to each body is a modelling convention; the same robot can therefore have different kinematic descriptions. Policies that depend on these conventions may fail to transfer even between identical robots. Screw Attention avoids this dependence through frame equivariance: geometric channels transform consistently under independent changes of body frames, while attention weights and the resulting physical motion remain unchanged. Changing the link frames of the Panda reduces BoT success from 99% to 3% and GATr from 99% to 65 ± 45%. Canonicalisation restores performance to 98% for BoT and 99% for GATr, while frame augmentation restores BoT to 99%. Screw Attention retains 99% success without either intervention, whereas removing its equivariance constraint reduces success to 63 ± 47%. Thus, frame consistency can be recovered through canonicalisation, but is preserved by construction in Screw Attention.</p>
+    <div class="plots">
+      <ul class="chart sub8" id="c-frames" aria-label="Success with the training frames and with new frames, by network"></ul>
+      <p class="note">Reorientation: the robot must bring a payload to a commanded orientation. Policies trained on the Panda are evaluated zero-shot on new link-frame conventions. Success (%), mean over two seeds; the line across the end of a bar is the standard deviation.</p>
+      <details class="numbers"><summary>Table of results</summary>
+        <div class="scroll"><table>
+          <thead><tr><th>Network</th><th>Training frames</th><th>New frames</th></tr></thead>
+          <tbody id="t-frames"></tbody>
+        </table></div>
+      </details>
+    </div>
+  <dl class="defs">
+    <div><dt>Body Transformer (BoT) <a class="ref" href="#ref-1">[1]</a></dt><dd>A transformer which uses body tokens and graph-masked attention.</dd></div>
+    <div><dt>GATr <a class="ref" href="#ref-3">[3]</a></dt><dd>Geometric Algebra Transformer, an E(3)-equivariant transformer that incorporates projective geometric algebra into attention.</dd></div>
+    <div><dt>Canonicalisation</dt><dd>Every body is re-expressed in a common frame.</dd></div>
+    <div><dt>Augmentation</dt><dd>Link frames are randomised during training.</dd></div>
+    <div><dt>Without equivariance</dt><dd>Learned matrices are allowed to mix the six spatial components of each screw, removing the frame-equivariance constraint.</dd></div>
+  </dl>
+</div></section>
+
+<section class="band joined" id="arms"><div class="in">
+  <h2>Transfer across robot morphologies without retraining</h2>
+  <p class="lead">Screw Attention separates learned parameters from robot morphology. Because robot-specific kinematics enter through known transforms and joint screws, the same learned parameters can be applied across different robot morphologies. Trained on the Panda, Screw Attention achieves 100% on both iiwa 14 and Gen3, and 98% on UR5e, without target-arm data or fine-tuning, whereas BoT reaches at most 40% on an unseen arm. Restoring frame consistency does not recover cross-morphology transfer. GATr performs well on iiwa 14 (98%) and Gen3 (100%), but reaches only 58% on the six-DoF UR5e. Canonicalisation restores its frame robustness yet yields 50%, 87%, and 49% on iiwa 14, Gen3, and UR5e, respectively, with substantial variation across seeds.</p>
+  <p class="note wide"><b>Videos: Screw Attention (left) and the Body Transformer (right) on each arm, both trained only on the Panda.</b> Simulation, at one fifth of real speed, the same four test episodes for both networks. The wide pale axes are the target orientation of the hand. The thin axes are the hand. The error between the two is written at the bottom of each video and turns green below 0.1 rad (6&deg;), the success threshold of the task.</p>
+  <div class="arms">
+      <figure><video src="media/reorient_panda.mp4" poster="media/reorient_panda.jpg" width="1284" height="720" muted loop playsinline preload="none" aria-label="The Panda arm in simulation, twice side by side on the same four test episodes, at one fifth of real speed: driven by Screw Attention on the left and by the Body Transformer on the right. In each, the thin axes on the hand should come to lie on the wide pale axes of the target orientation."></video><figcaption><b>Panda</b><span>training arm, 7 joints</span></figcaption><ul class="chart tight" data-arm="1" aria-label="Success on the Panda, by network"></ul></figure>
+      <figure><video src="media/reorient_iiwa14.mp4" poster="media/reorient_iiwa14.jpg" width="1284" height="720" muted loop playsinline preload="none" aria-label="The iiwa 14 arm in simulation, twice side by side on the same four test episodes, at one fifth of real speed: driven by Screw Attention on the left and by the Body Transformer on the right. In each, the thin axes on the hand should come to lie on the wide pale axes of the target orientation."></video><figcaption><b>iiwa 14</b><span>unseen arm, 7 joints</span></figcaption><ul class="chart tight" data-arm="2" aria-label="Success on the iiwa 14, by network"></ul></figure>
+      <figure><video src="media/reorient_gen3.mp4" poster="media/reorient_gen3.jpg" width="1284" height="720" muted loop playsinline preload="none" aria-label="The Gen3 arm in simulation, twice side by side on the same four test episodes, at one fifth of real speed: driven by Screw Attention on the left and by the Body Transformer on the right. In each, the thin axes on the hand should come to lie on the wide pale axes of the target orientation."></video><figcaption><b>Gen3</b><span>unseen arm, 7 joints</span></figcaption><ul class="chart tight" data-arm="3" aria-label="Success on the Gen3, by network"></ul></figure>
+      <figure><video src="media/reorient_ur5e.mp4" poster="media/reorient_ur5e.jpg" width="1284" height="720" muted loop playsinline preload="none" aria-label="The UR5e arm in simulation, twice side by side on the same four test episodes, at one fifth of real speed: driven by Screw Attention on the left and by the Body Transformer on the right. In each, the thin axes on the hand should come to lie on the wide pale axes of the target orientation."></video><figcaption><b>UR5e</b><span>unseen arm, 6 joints</span></figcaption><ul class="chart tight" data-arm="4" aria-label="Success on the UR5e, by network"></ul></figure>
+  </div>
+  <p class="note wide">Bars: the same reorientation task, with every network trained only on the Panda. Success (%), mean over two seeds; the line across the end of a bar is the standard deviation. For GATr + canonicalisation, the behaviour-cloning fit of one seed failed; that seed was replaced by the next one.</p>
+  <details class="numbers"><summary>Table of results</summary>
+    <div class="scroll"><table>
+      <thead><tr><th>Network</th><th>Panda</th><th>iiwa 14</th><th>Gen3</th><th>UR5e</th></tr></thead>
+      <tbody id="t-arms"></tbody>
+    </table></div>
+  </details>
+</div></section>
+
+<section class="band dark" id="reasoning"><div class="in">
+  <h2>Affordance: reasoning about geometric relations between the robot and the scene</h2>
+  <p class="lead">The robot must select one of eight candidate approach frames around an object. Only a subset of the candidates is reachable from the current robot configuration, requiring the policy to infer feasibility from the robot&rsquo;s kinematic structure. The ablations show that the policy requires both task-relevant geometric information and the correct transforms to propagate it between bodies. GATr achieves a slightly higher mean success rate of 84%, showing that general geometric algebra also supports effective affordance reasoning.</p>
+  <figure>
+    <video src="media/affordance_pair.mp4" poster="media/affordance_pair.jpg" width="1284" height="600" muted playsinline controls preload="none" aria-label="Two simulated Panda arms side by side on the same ten scenes. Each scene has an orange ball surrounded by eight small sets of axes. On the left, Screw Attention moves its hand to one of them in nine scenes. On the right, the Body Transformer does so in two."></video>
+    <figcaption class="wide">Screw Attention (left) and the Body Transformer (right) on the same ten test scenes, in simulation at real speed. The orange ball is the object and the small axes around it are the eight candidate approach frames. A scene ends when the hand is at a candidate, which is then marked in green, or after 4 s.</figcaption>
+  </figure>
+  <ul class="chart" id="c-aff" style="--name: 21rem" aria-label="Success on the affordance task, by network"></ul>
+  <p class="note wide">Success (%) over 1024 test scenes, mean over four seeds; the line across the end of a bar is the standard deviation.</p>
+  <details class="numbers"><summary>Table of results</summary>
+    <div class="scroll"><table>
+      <thead><tr><th>Network</th><th>Success (%)</th></tr></thead>
+      <tbody id="t-aff"></tbody>
+    </table></div>
+  </details>
+  <dl class="defs">
+    <div><dt>Analytic controller</dt><dd>A model-based controller using the same geometric information.</dd></div>
+    <div><dt>Shuffled transforms</dt><dd>The pairwise spatial transforms are randomly reassigned among token pairs.</dd></div>
+    <div><dt>Without the scene screw</dt><dd>The approach-axis screw is removed from the candidate tokens.</dd></div>
+    <div><dt>Without geometry</dt><dd>The screw-valued channels are removed from message passing. The same geometric information is provided only as input.</dd></div>
+  </dl>
+</div></section>
+
+<section class="band" id="simulation"><div class="in">
+  <h2>Parameter efficiency on ManiSkill: 20K parameters against 17M</h2>
+  <p class="lead">Trained solely by behaviour cloning, Screw Attention achieves 78% average success across five ManiSkill tasks, compared with 61% for the strongest published diffusion-policy baseline, Rodrigues Network <a class="ref" href="#ref-2">[2]</a>. Under the same behaviour-cloning protocol, the 17M-parameter Rodrigues Network and Body Transformer (BoT) <a class="ref" href="#ref-1">[1]</a> achieve only 31% and 41% average success, respectively. This performance is achieved with only 20K parameters, approximately 850 times fewer than the 17M parameters of the baselines. When the same geometric information is provided only as input rather than preserved throughout computation, success drops to 32%.</p>
+  <div class="pick">
+    <fieldset id="ms-col"><legend>Success on</legend>
+      <label><input type="radio" name="ms" id="ms-mean" value="7" checked><span>Mean of the five tasks</span></label>
+      <label><input type="radio" name="ms" id="ms-push" value="2"><span>PushCube</span></label>
+      <label><input type="radio" name="ms" id="ms-pick" value="3"><span>PickCube</span></label>
+      <label><input type="radio" name="ms" id="ms-stack" value="4"><span>StackCube</span></label>
+      <label><input type="radio" name="ms" id="ms-peg" value="5"><span>PegInsertionSide</span></label>
+      <label><input type="radio" name="ms" id="ms-plug" value="6"><span>PlugCharger</span></label>
+    </fieldset>
+  </div>
+  <ul class="chart" id="c-maniskill" style="--name: 21rem" aria-label="Success on ManiSkill, by network"></ul>
+  <p class="note">Success (%) over 100 rollouts, mean over five seeds (Diffusion Policy) or three seeds (behaviour cloning; two for BoT on PlugCharger); the line across the end of a bar is the standard deviation. The number after each name is the number of parameters.</p>
+  <details class="numbers"><summary>Table of results</summary>
+    <div class="scroll"><table>
+      <thead><tr><th>Network</th><th>Params</th><th>Push</th><th>Pick</th><th>Stack</th><th>Peg</th><th>Plug</th><th>Mean</th></tr></thead>
+      <tbody id="t-maniskill"></tbody>
+    </table></div>
+  </details>
+</div></section>
+
+<section class="band joined" id="starts"><div class="in">
+  <h2>Generalisation beyond training configurations</h2>
+  <p class="lead">Screw Attention remains effective when object arrangements and robot initial configurations differ from those used during training. On StackCube, Screw Attention retains 93% success under both unseen configurations and an additional 90° rotation of the initial hand orientation, compared with 99% on seen configurations. In contrast, BoT drops from 97% to 31% and then to 2%, while Rodrigues Network falls from 91% to 2% and then to 0%. High success on seen configurations does not guarantee generalisation.</p>
+  <div class="two">
+    <div class="plots"><h3>StackCube</h3><ul class="chart sub8" id="c-starts-stack" aria-label="StackCube: success with seen and unseen object poses, by network"></ul></div>
+    <div class="plots"><h3>PegInsertionSide</h3><ul class="chart sub8" id="c-starts-peg" aria-label="PegInsertionSide: success with seen and unseen object poses, by network"></ul></div>
+  </div>
+  <p class="note">Success (%) over 100 rollouts, mean over three seeds; the line across the end of a bar is the standard deviation. Seen: the object arrangements of the training demonstrations. Unseen: object arrangements absent from the demonstrations; in PegInsertionSide, the sizes of the peg and the hole vary as well. Rotated hand: the initial hand orientation is additionally rotated by 90°.</p>
+  <details class="numbers"><summary>Table of results</summary>
+    <div class="scroll"><table>
+      <thead><tr class="top"><th></th><th colspan="3">StackCube</th><th colspan="3">PegInsertionSide</th></tr>
+      <tr><th>Network</th><th>Seen</th><th>Unseen</th><th>Unseen, rotated hand</th><th>Seen</th><th>Unseen</th><th>Unseen, rotated hand</th></tr></thead>
+      <tbody id="t-starts"></tbody>
+    </table></div>
+  </details>
+  <h3 class="next">Four networks on the same unseen object arrangements</h3>
+  <p>All four are trained on the same demonstrations. Choose a task and one of four scenes. The scenes were fixed before recording.</p>
+  <div class="pick">
+    <fieldset id="task"><legend>Task</legend>
+      <label><input type="radio" name="task" id="task-turned" value="stackcube_turned" checked><span>StackCube, rotated hand</span></label>
+      <label><input type="radio" name="task" id="task-stack" value="stackcube_task"><span>StackCube</span></label>
+      <label><input type="radio" name="task" id="task-peg" value="peginsertionside_task"><span>PegInsertionSide</span></label>
+    </fieldset>
+    <fieldset id="start"><legend>Scene</legend>
+      <label><input type="radio" name="start" id="start-1" value="0" checked><span>1</span></label>
+      <label><input type="radio" name="start" id="start-2" value="1"><span>2</span></label>
+      <label><input type="radio" name="start" id="start-3" value="2"><span>3</span></label>
+      <label><input type="radio" name="start" id="start-4" value="3"><span>4</span></label>
+    </fieldset>
+  </div>
+  <figure>
+    <video id="sim" src="media/stackcube_turned_start5000000.mp4" poster="media/stackcube_turned_start5000000.jpg" muted playsinline controls preload="none"></video>
+    <figcaption>The rate under each name in the video is the success over 100 rollouts and three training seeds.</figcaption>
+  </figure>
+</div></section>
+
+</main>
+
+<footer class="band dark" id="cite"><div class="in">
+  <h2>Cite</h2>
+  <pre id="bib">@misc{magassouba2026screwattentionrigidbodyalgebra,
+      title={Screw Attention: Rigid-Body Algebra Inside a Transformer},
+      author={Aly Magassouba},
+      year={2026},
+      eprint={2610.00904},
+      archivePrefix={arXiv},
+      primaryClass={cs.RO},
+      url={https://arxiv.org/abs/2610.00904},
+}</pre>
+  <button type="button" id="copy">Copy BibTeX</button>
+  <h3 class="next">References</h3>
+  <ol class="refs">
+    <li id="ref-1">C. Sferrazza, D.-M. Huang, F. Liu, J. Lee and P. Abbeel, <a href="https://arxiv.org/abs/2408.06316">Body Transformer: Leveraging Robot Embodiment for Policy Learning</a>, CoRL 2024.</li>
+    <li id="ref-2">J. Zhang, H. Geng, Y. You, C. Deng, P. Abbeel, J. Malik and L. Guibas, <a href="https://arxiv.org/abs/2506.02618">Rodrigues Network for Learning Robot Actions</a>, ICLR 2026.</li>
+    <li id="ref-3">J. Brehmer, P. de Haan, S. Behrends and T. Cohen, <a href="https://arxiv.org/abs/2305.18415">Geometric Algebra Transformer</a>, NeurIPS 2023.</li>
+  </ol>
+</div></footer>
+
+<script>
+const $ = id => document.getElementById(id);
+// The paper's tables: [value, SD] per cell.
+const rows = (id, data) => {
+  $(id).innerHTML = data.map(r => r.length === 1
+    ? `<tr class="group"><td colspan="8">${r[0]}</td></tr>`
+    : `<tr${r[0] === 'Screw Attention' ? ' class="ours"' : ''}>` + r.map(c => `<td>${Array.isArray(c) ? `${c[0]} <span class="sd">± ${c[1]}</span>` : c}</td>`).join('') + '</tr>').join('');
+  return data;
+};
+// The charts are drawn from the same arrays as the tables. One bar: the value on a scale from 0 to 100, and a line from value - SD to value + SD.
+const ours = r => r[0] === 'Screw Attention';
+const barRow = (name, mine, cls = '') => `<li class="${cls}${mine ? ' ours' : ''}"><span class="name">${name}</span><span class="track"><i></i><u></u></span><span class="val"></span></li>`;
+const setBar = (li, c) => {
+  const [v, sd] = Array.isArray(c) ? c : [c, null], t = li.querySelector('.track');
+  t.style.cssText = `--v:${v};--lo:${Math.max(0, v - (sd || 0))};--hi:${Math.min(100, v + (sd || 0))}`;
+  t.lastChild.hidden = !sd;
+  li.querySelector('.val').innerHTML = v + (sd == null ? '' : ` <span class="sd">± ${sd}</span>`);
+};
+// One bar per network, for column k of a table. Called again with another k, it moves the same bars.
+function chart(ul, data, k, label = r => r[0]) {
+  if (!ul.children.length) ul.innerHTML = data.map(r => r.length === 1 ? `<li class="group">${r[0]}</li>` : barRow(label(r), ours(r))).join('');
+  data.forEach((r, i) => { if (r.length > 1) setBar(ul.children[i], r[k]); });
+}
+// One block per network, with one bar per condition (the columns ks of a table).
+function blocks(ul, data, conds, ks) {
+  ul.innerHTML = data.map(r => `<li class="net${ours(r) ? ' ours' : ''}">${r[0]}</li>` + conds.map(c => barRow(c, ours(r), 'sub')).join('')).join('');
+  data.forEach((r, i) => ks.forEach((k, j) => setBar(ul.children[i * (conds.length + 1) + 1 + j], r[k])));
+}
+const MS = rows('t-maniskill', [
+  ['Diffusion Policy, published with the Rodrigues Network <a class="ref" href="#ref-2">[2]</a>'],
+  ['Transformer', '17M', [98,2], [63,5], [38,2], [18,5], [4,2], 44],
+  ['U-Net', '17M', [100,0], [85,3], [37,4], [56,6], [13,6], 58],
+  ['Rodrigues Network <a class="ref" href="#ref-2">[2]</a>', '17M', [100,0], [94,2], [44,5], [58,4], [10,2], 61],
+  ['Behaviour cloning'],
+  ['Rodrigues Network <a class="ref" href="#ref-2">[2]</a>', '17M', [99,1], [46,9], [3,1], [4,2], [2,3], 31],
+  ['Body Transformer (BoT) <a class="ref" href="#ref-1">[1]</a>', '17M', [99,0], [69,16], [37,2], [1,1], [0,0], 41],
+  ['Screw Attention without geometry', '29K', [93,2], [22,5], [41,8], [3,1], [0,1], 32],
+  ['Screw Attention', '20K', [99,2], [96,4], [95,1], [78,17], [21,16], 78]]);
+const STARTS = rows('t-starts', [
+  ['Rodrigues Network <a class="ref" href="#ref-2">[2]</a>', [91,4], [2,0], [0,1], [28,9], [6,4], [0,0]],
+  ['Body Transformer (BoT) <a class="ref" href="#ref-1">[1]</a>', [97,2], [31,6], [2,2], [2,2], [0,1], [0,0]],
+  ['Screw Attention without geometry', [50,4], [36,6], [2,1], [1,1], [3,3], [0,0]],
+  ['Screw Attention', [99,0], [93,3], [93,2], [82,15], [79,15], [53,14]]]);
+const ARMS = rows('t-arms', [
+  ['Body Transformer (BoT) <a class="ref" href="#ref-1">[1]</a>', [99,0], [10,1], [40,54], [0,0]],
+  ['BoT + canonicalisation', [97,1], [1,0], [0,0], [0,0]],
+  ['BoT + augmentation', [99,0], [0,0], [11,16], [0,0]],
+  ['GATr <a class="ref" href="#ref-3">[3]</a>', [99,0], [98,2], [100,0], [58,10]],
+  ['GATr + canonicalisation', [99,0], [50,71], [87,12], [49,70]],
+  ['Screw Attention without equivariance', [99,0], [100,0], [100,0], [87,17]],
+  ['Screw Attention', [99,0], [100,0], [100,0], [98,0]]]);
+const FRAMES = rows('t-frames', [
+  ['Body Transformer (BoT) <a class="ref" href="#ref-1">[1]</a>', [99,0], [3,0]],
+  ['BoT + canonicalisation', [97,1], [98,1]],
+  ['BoT + augmentation', [99,0], [99,0]],
+  ['GATr <a class="ref" href="#ref-3">[3]</a>', [99,0], [65,45]],
+  ['GATr + canonicalisation', [99,0], [99,0]],
+  ['Screw Attention without equivariance', [99,0], [63,47]],
+  ['Screw Attention', [99,0], [99,0]]]);
+const AFF = rows('t-aff', [
+  ['MLP', [5,2]],
+  ['Rodrigues Network <a class="ref" href="#ref-2">[2]</a>', [8,4]],
+  ['Body Transformer (BoT) <a class="ref" href="#ref-1">[1]</a>', [34,10]],
+  ['GATr <a class="ref" href="#ref-3">[3]</a>', [84,4]],
+  ['Analytic controller', 71],
+  ['Screw Attention with shuffled transforms', [6,2]],
+  ['Screw Attention without the scene screw', [8,4]],
+  ['Screw Attention without geometry', [16,4]],
+  ['Screw Attention', [80,1]]]);
+
+blocks($('c-frames'), FRAMES, ['Training frames', 'New frames'], [1, 2]);
+document.querySelectorAll('.chart[data-arm]').forEach(ul => chart(ul, ARMS, +ul.dataset.arm));
+chart($('c-aff'), AFF, 1);
+const SEEN = ['Seen', 'Unseen', 'Unseen, rotated hand'];
+blocks($('c-starts-stack'), STARTS, SEEN, [1, 2, 3]);
+blocks($('c-starts-peg'), STARTS, SEEN, [4, 5, 6]);
+const withSize = r => `${r[0]} <span class="sd">${r[1]}</span>`;
+chart($('c-maniskill'), MS, 7, withSize);
+document.querySelectorAll('#ms-col input').forEach(e => e.addEventListener('change', () => chart($('c-maniskill'), MS, +e.value, withSize)));
+
+const choice = n => document.querySelector(`input[name=${n}]:checked`).value;
+function show(play) {
+  const t = choice('task'), k = +choice('start'), v = $('sim');
+  const f = `media/${t}_start500000${k}`;
+  if (v.getAttribute('src') !== f + '.mp4') { v.poster = f + '.jpg'; v.src = f + '.mp4'; if (play) v.play().catch(() => {}); }
+}
+document.querySelectorAll('#task input, #start input').forEach(e => e.addEventListener('change', () => show(true)));
+show(false);
+
+if (matchMedia('(max-width: 860px)').matches) document.querySelectorAll('video[data-phone-poster]').forEach(v => { v.poster = v.dataset.phonePoster; });
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const armVideos = [...document.querySelectorAll('.arms video')];
+if (still) armVideos.forEach(v => v.controls = true);
+else new IntersectionObserver(e => armVideos.forEach(v => { if (!e[0].isIntersecting) return v.pause(); v.play().catch(() => { v.controls = true; }); }), { threshold: 0.2 }).observe(document.querySelector('.arms'));
+const hero = $('hero-video'), tog = $('hero-toggle');
+for (const e of ['play', 'pause']) hero.addEventListener(e, () => { tog.textContent = hero.paused ? 'Play video' : 'Pause video'; });
+tog.addEventListener('click', () => hero.paused ? hero.play().catch(() => {}) : hero.pause());
+if (still) tog.textContent = 'Play video'; else hero.play().catch(() => { tog.textContent = 'Play video'; });
+document.querySelectorAll('.run').forEach(r => r.insertAdjacentHTML('beforeend',
+  '<div class="cubes" aria-hidden="true">' + Array.from({ length: 10 }, (_, i) => `<i${i < +r.dataset.ok ? ' class="ok"' : ''}></i>`).join('') + '</div>'));
+$('copy').addEventListener('click', async e => {
+  const b = e.currentTarget;
+  try { await navigator.clipboard.writeText($('bib').textContent); b.textContent = 'Copied'; }
+  catch { getSelection().selectAllChildren($('bib')); b.textContent = 'Selected: press Ctrl+C'; }
+  setTimeout(() => { b.textContent = 'Copy BibTeX'; }, 2500);
+});
+
+// ---- The velocity recursion on the Panda (modified DH), one joint at a time. Joint j turns and moves every link after it;
+// the motion it gives the hand is one arrow. The arrows add up to the motion of the hand when all the joints turn together.
+const PI = Math.PI;
+const mul = (A, B) => A.map(r => [0, 1, 2].map(k => r[0] * B[0][k] + r[1] * B[1][k] + r[2] * B[2][k]));
+const app = (A, v) => A.map(r => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]);
+const add = (a, b, s = 1) => a.map((x, i) => x + s * b[i]);
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const DH = [[0, .333, 0], [0, 0, -PI / 2], [0, .316, PI / 2], [.0825, 0, PI / 2], [-.0825, .384, -PI / 2], [0, 0, PI / 2], [.088, 0, PI / 2]];
+// the pose, and the rate of each joint times the length scale of the arrows
+const POSE = [0, -.35, 0, -2.15, 0, 1.95, .8], RATE = [.36, .34, .4, -.3, .9, .65, 1];
+const STEP = 1.7, SWING = 1.15, JOINTS = 7 * STEP, SUM = JOINTS + .9, GO = SUM + 2.4, END = GO + 1.2;
+const ease = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+function fk(q) {
+  let R = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], o = [0, 0, 0];
+  return DH.map(([a, d, al], j) => {
+    const ca = Math.cos(al), sa = Math.sin(al), c = Math.cos(q[j]), s = Math.sin(q[j]);
+    o = add(o, app(R, [a, -d * sa, d * ca]));
+    R = mul(R, [[c, -s, 0], [s * ca, c * ca, -sa], [s * sa, c * sa, ca]]);
+    return { R, o };
+  });
+}
+const hand = F => add(F[6].o, app(F[6].R, [0, 0, .212]));
+// the linear part of X_ij S_j dq_j, for the receiver at the hand
+const messages = (F, dq) => F.map(({ R, o }, j) => cross(app(R, [0, 0, 1]), add(hand(F), o, -1)).map(x => x * dq[j]));
+
+const cv = $('arm'), cx = cv.getContext('2d');
+let yaw = -0.75, clock = still ? SUM : 0;
+function draw() {
+  const dpr = Math.min(devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight;
+  if (!W) return;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H); cx.lineCap = cx.lineJoin = 'round';
+  const c = Math.cos(yaw), s = Math.sin(yaw), cp = Math.cos(0.3), sp = Math.sin(0.3), S = H * 0.82, ink = '#111816', given = '#ff9a3c', u = H / 520;
+  // x right, y away from the viewer, z up; returns the pixel, the depth and the scale there
+  const pr = p => {
+    const x = p[0] - 0.3, y = p[1], X = x * c - y * s, Y = x * s + y * c, D = Y * cp - p[2] * sp, k = 2.6 / (2.6 + D);
+    return [W * 0.48 + X * S * k, H * 0.81 - (p[2] * cp + Y * sp) * S * k, D, k];
+  };
+  const line = (a, b, col, w) => { const A = pr(a), B = pr(b); cx.strokeStyle = col; cx.lineWidth = w; cx.beginPath(); cx.moveTo(A[0], A[1]); cx.lineTo(B[0], B[1]); cx.stroke(); };
+  const arrow = (a, b, col, w, rim) => {
+    const A = pr(a), B = pr(b), L = Math.hypot(B[0] - A[0], B[1] - A[1]); if (L < 3) return;
+    const t = Math.atan2(B[1] - A[1], B[0] - A[0]), hd = Math.min(w * 3, L * 0.7), ex = B[0] - hd * Math.cos(t), ey = B[1] - hd * Math.sin(t), nx = hd * 0.5 * Math.sin(t), ny = hd * 0.5 * Math.cos(t);
+    const go = (cc, g) => {
+      cx.strokeStyle = cx.fillStyle = cc; cx.lineWidth = w + g; cx.lineCap = 'butt';
+      cx.beginPath(); cx.moveTo(A[0], A[1]); cx.lineTo(ex, ey); cx.stroke();
+      cx.beginPath(); cx.moveTo(B[0], B[1]); cx.lineTo(ex - nx, ey + ny); cx.lineTo(ex + nx, ey - ny); cx.closePath();
+      if (g) { cx.lineWidth = g; cx.stroke(); } cx.fill(); cx.lineCap = 'round';
+    };
+    if (rim) go(rim, 3.5 * u); go(col, 0);
+  };
+  const tag = (x, y, n, r, col = given) => {
+    cx.fillStyle = col; cx.strokeStyle = ink; cx.lineWidth = 1.6 * u; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill(); cx.stroke();
+    cx.fillStyle = ink; cx.font = `700 ${r * 1.35}px "Hanken Grotesk", sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(n, x, y + r * .08);
+  };
+  for (let i = -1; i <= 8; i++) line([i / 10, -0.5, 0], [i / 10, 0.5, 0], '#cdd6d3', 1);
+  for (let i = -5; i <= 5; i++) line([-0.1, i / 10, 0], [0.8, i / 10, 0], '#cdd6d3', 1);
+  // the moment: joint n turns (0 to 6), or all of them together
+  const T = clock % END, n = T < JOINTS ? Math.floor(T / STEP) : -1, x = T - n * STEP;
+  const swing = n >= 0 ? Math.sin(PI * Math.min(1, x / SWING)) : T > SUM && T < GO ? Math.sin(PI * (T - SUM) / (GO - SUM)) : 0;
+  const q = POSE.map((v, j) => v + (n < 0 || j === n ? (n < 0 ? .5 : .85) * RATE[j] * swing : 0));
+  const F = fk(q), O = F.map(f => f.o), R = F[6].R, on = (j, v) => add(O[j], app(F[j].R, v)), tip = hand(F), F0 = fk(POSE), tip0 = hand(F0);
+  const fl = on(6, [0, 0, .107]), hy = app(R, [Math.SQRT1_2, Math.SQRT1_2, 0]), hz = app(R, [0, 0, 1]), at = (y, z) => add(add(fl, hy, y), hz, z);
+  // shadow on the floor, then the links, far to near
+  [[O[1], O[3]], [O[3], O[4]], [O[4], O[6]], [O[6], tip]].forEach(([a, b]) => line([a[0], a[1], 0], [b[0], b[1], 0], '#e3e9e7', .08 * S));
+  const seg = [[[0, 0, 0], [0, 0, .12], .15, -1], [[0, 0, .1], O[0], .115, -1], [on(1, [0, 0, .06]), on(1, [0, 0, -.06]), .115, 0], [O[1], on(2, [0, 0, -.07]), .105, 1], [on(2, [0, 0, -.09]), O[3], .1, 2],
+    [O[3], on(4, [0, 0, -.3]), .1, 3], [on(4, [0, 0, -.31]), O[4], .085, 4], [O[5], O[6], .085, 5], [O[6], fl, .08, 6], [at(-.085, .03), at(.085, .03), .06, 6], [at(-.04, .06), at(-.04, .1), .02, 6], [at(.04, .06), at(.04, .1), .02, 6]]
+    .map(([a, b, w, j]) => ({ a: pr(a), b: pr(b), w: w * S, moved: n >= 0 && j >= n })).sort((m, n) => n.a[2] + n.b[2] - m.a[2] - m.b[2]);
+  const stroke = (g, col, w, d) => { cx.strokeStyle = col; cx.lineWidth = w; cx.beginPath(); cx.moveTo(g.a[0] - d, g.a[1] - d); cx.lineTo(g.b[0] - d + .01, g.b[1] - d); cx.stroke(); };
+  seg.forEach(g => { const w = g.w * (g.a[3] + g.b[3]) / 2; stroke(g, ink, w + 3.5 * u, 0); stroke(g, g.moved ? '#f3c491' : '#d5dddb', w, 0); stroke(g, g.moved ? '#ffe3c2' : '#ffffff', w * .68, w * .1); });
+  // the joint axes S_j (joints 1, 3, 5 and 7 turn along a link: their tag sits on that link)
+  const place = [[0, 0, -.1], [0, 0, 0], [0, 0, -.1], [0, 0, 0], [0, 0, -.2], [0, 0, 0], [0, 0, .05]];
+  F.forEach(({ R }, j) => {
+    const p = on(j, place[j]), z = app(R, [0, 0, 1]), P = pr(p), lit = j === n || n < 0, col = lit ? given : '#b9c4c0';
+    line(add(p, z, -.1), add(p, z, .1), ink, 7 * u); line(add(p, z, -.1), add(p, z, .1), col, 4 * u);
+    if (j === n) { // the turn of this joint about its axis
+      const arc = [...Array(25)].map((_, i) => { const t = Math.sign(RATE[j]) * (i / 24 * 4.2 - 2.1); return pr(add(p, app(R, [.1 * Math.cos(t), .1 * Math.sin(t), .07]))); });
+      for (const [cc, w] of [[ink, 7 * u], [given, 4 * u]]) { cx.strokeStyle = cc; cx.lineWidth = w; cx.beginPath(); arc.forEach(a => cx.lineTo(a[0], a[1])); cx.stroke(); }
+      const a = arc[22], b = arc[24], t = Math.atan2(b[1] - a[1], b[0] - a[0]), h = 13 * u;
+      cx.fillStyle = given; cx.strokeStyle = ink; cx.lineWidth = 1.6 * u; cx.beginPath(); cx.moveTo(b[0] + h * Math.cos(t), b[1] + h * Math.sin(t));
+      cx.lineTo(b[0] + h * .7 * Math.sin(t), b[1] - h * .7 * Math.cos(t)); cx.lineTo(b[0] - h * .7 * Math.sin(t), b[1] + h * .7 * Math.cos(t)); cx.closePath(); cx.fill(); cx.stroke();
+    }
+    tag(P[0], P[1], j + 1, 11 * u, lit ? given : '#fff');
+  });
+  // the arrows, in the pose POSE: each one grows at the hand while its joint turns, then joins the end of the chain
+  const M = messages(F0, RATE), marks = []; let end = tip0;
+  if (n < 0) arrow(tip0, add(tip0, M.reduce((x, m) => add(x, m), [0, 0, 0]), ease((T - JOINTS) / .7)), ink, 9 * u, '#fff');
+  M.forEach((m, j) => {
+    if (n >= 0 && j > n) return;
+    const g = j === n ? ease(x / (SWING / 2)) : 1, go = j === n ? ease((x - SWING) / .4) : 1, a = add(tip0, add(end, tip0, -1), go), b = add(a, m, g), A = pr(a), B = pr(b);
+    cx.globalAlpha = n >= 0 && j < n ? .3 : 1; arrow(a, b, given, 5.5 * u, ink); cx.globalAlpha = 1; end = add(end, m);
+    if ((n < 0 || j === n) && Math.hypot(B[0] - A[0], B[1] - A[1]) > 24 * u) marks.push([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, j + 1]);
+  });
+  marks.forEach(([x, y, k]) => tag(x, y, k, 8.5 * u));
+  cx.fillStyle = ink; cx.font = `600 ${Math.max(15, 19 * u)}px "Hanken Grotesk", sans-serif`; cx.textAlign = 'left'; cx.textBaseline = 'top';
+  cx.fillText(n === 6 ? 'Joint 7 only turns the hand' : n >= 0 ? `Joint ${n + 1} moves every link after it` : 'All joints together: the sum', 2, 2);
+}
+let armOn = !still, armSeen = false, last = 0;
+const armTog = $('arm-toggle');
+const armLabel = () => { armTog.textContent = armOn ? 'Pause' : 'Play'; };
+function tick(t) {
+  if (!armOn || !armSeen) { last = 0; return; }
+  if (last) clock += Math.min(.1, (t - last) / 1000);
+  last = t; draw(); requestAnimationFrame(tick);
+}
+armTog.addEventListener('click', () => { armOn = !armOn; armLabel(); requestAnimationFrame(tick); });
+new IntersectionObserver(e => { const was = armSeen; armSeen = e[0].isIntersecting; if (armSeen && !was) requestAnimationFrame(tick); }).observe(cv);
+let grab = null;
+cv.addEventListener('pointerdown', e => { grab = [e.clientX, yaw]; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => { if (grab) { yaw = grab[1] + (e.clientX - grab[0]) * .008; draw(); } });
+['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => { grab = null; }));
+new ResizeObserver(draw).observe(cv);
+armLabel(); draw();
+</script>
+</body>
+</html>
