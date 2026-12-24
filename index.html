@@ -564,14 +564,14 @@ const FRAMES = rows('t-frames', [
   ['Screw Attention', [99,0], [99,0]]]);
 const AFF = rows('t-aff', [
   ['MLP', [5,2]],
-  ['Rodrigues Network <a class="ref" href="#ref-2">[2]</a>', [8,4]],
-  ['Body Transformer (BoT) <a class="ref" href="#ref-1">[1]</a>', [34,10]],
-  ['GATr <a class="ref" href="#ref-3">[3]</a>', [84,4]],
+  ['Rodrigues Network <a class="ref" href="#ref-2">[2]</a>', [5,0]],
+  ['Body Transformer (BoT) <a class="ref" href="#ref-1">[1]</a>', [27,3]],
+  ['GATr <a class="ref" href="#ref-3">[3]</a>', [84,3]],
   ['Analytic controller', 71],
-  ['Screw Attention with shuffled transforms', [6,2]],
+  ['Screw Attention with shuffled transforms', [1,1]],
   ['Screw Attention without the scene screw', [8,4]],
-  ['Screw Attention without geometry', [16,4]],
-  ['Screw Attention', [80,1]]]);
+  ['Screw Attention without geometry', [23,6]],
+  ['Screw Attention', [82,2]]]);
 
 blocks($('c-frames'), FRAMES, ['Training frames', 'New frames'], [1, 2]);
 document.querySelectorAll('.chart[data-arm]').forEach(ul => chart(ul, ARMS, +ul.dataset.arm));
